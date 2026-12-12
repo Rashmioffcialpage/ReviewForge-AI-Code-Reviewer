@@ -1,0 +1,6 @@
+--- a/calculator.py
++++ b/calculator.py
+@@ -1,2 +1,2 @@
+ def average(total, count):
+-    return total / max(count, 1)
++    return total / count

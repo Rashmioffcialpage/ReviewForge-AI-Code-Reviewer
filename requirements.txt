@@ -1,0 +1,13 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+python-multipart==0.0.34
+python-dotenv==1.2.4
+pydantic==2.14.4
+openai==3.68.0
+httpx==0.29.0
+redis==8.2.0
+rq==3.1.0
+unidiff==1.0.1
+psycopg==3.3.10
+psycopg-binary==3.3.10
+pytest==9.2.0
