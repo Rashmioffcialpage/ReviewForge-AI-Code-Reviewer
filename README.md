@@ -131,3 +131,17 @@ Schema, citation, and expected-location checks do not establish semantic correct
 - The PostgreSQL image includes pgvector; embedding retrieval is not implemented.
 - GitHub CI checks tests and builds; it does not deploy the application.
 - Diff content is sent to Gemini when Gemini mode is enabled.
+
+## Screenshots
+
+### Review findings and evidence
+
+![Review findings and evidence](docs/images/review.png)
+
+### Review history
+
+![Saved review list](docs/images/review_history.png)
+
+### Saved review details
+
+![Saved review details](docs/images/history.png)
