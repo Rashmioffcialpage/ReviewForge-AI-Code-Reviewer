@@ -1,0 +1,133 @@
+# ReviewForge — AI Code Reviewer
+
+[![CI](https://github.com/Rashmioffcialpage/ReviewForge-AI-Code-Reviewer/actions/workflows/ci.yml/badge.svg)](https://github.com/Rashmioffcialpage/ReviewForge-AI-Code-Reviewer/actions/workflows/ci.yml)
+
+Review uploaded diffs or public GitHub pull requests, inspect findings with validated file and line references, and reopen saved results.
+
+## Features
+
+- Next.js interface for diff uploads and public PR imports.
+- FastAPI input validation and Redis/RQ background processing.
+- Gemini analysis with a mock mode for local testing.
+- Strict review schema and exact added-line citation checks.
+- Server-sent events for job progress and completed results.
+- PostgreSQL review history and finding feedback.
+- Token usage and request latency reporting.
+- One SDK retry for eligible temporary provider failures.
+- GitHub Actions for Python tests, mock evaluation, and frontend builds.
+
+## Architecture
+
+The Next.js frontend proxies requests to FastAPI. FastAPI validates the diff and queues a review in Redis. The worker calls Gemini, validates the returned review, and persists completed results in PostgreSQL.
+
+Progress events report job state; the validated review is delivered when complete. This is not token-by-token model streaming.
+
+## Local setup
+
+Requires Python 3.12, Node.js 22, and Docker.
+
+```bash
+git clone https://github.com/Rashmioffcialpage/ReviewForge-AI-Code-Reviewer.git
+cd ReviewForge-AI-Code-Reviewer
+
+python3.12 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
+
+cp .env.example .env
+```
+
+Mock mode does not call Gemini. For AI reviews, edit `.env` locally:
+set `REVIEW_MODE=gemini` and provide `LLM_API_KEY`.
+Never commit the real key.
+
+Start PostgreSQL and initialize its schema:
+
+```bash
+docker compose -f compose.database.yaml up -d --wait
+
+docker compose -f compose.database.yaml exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U reviewforge -d reviewforge \
+  < services/api/schema.sql
+```
+
+Start Redis once:
+
+```bash
+docker run -d --name reviewforge-redis \
+  -p 127.0.0.1:6380:6379 \
+  -v reviewforge-redis-data:/data \
+  redis:7-alpine redis-server --appendonly yes
+```
+
+For later sessions, use `docker start reviewforge-redis`.
+
+### Terminal 1 — API
+
+From the repository root:
+
+```bash
+./.venv/bin/python -m uvicorn services.api.app.main:app \
+  --host 127.0.0.1 --port 8020
+```
+
+### Terminal 2 — Worker
+
+From the repository root:
+
+```bash
+./.venv/bin/rq worker reviews \
+  --url redis://127.0.0.1:6380/0 \
+  --worker-class rq.worker.SimpleWorker \
+  --serializer json
+```
+
+### Terminal 3 — Frontend
+
+```bash
+cd apps/web
+npm ci
+npm run build
+npm run start -- --port 3001
+```
+
+Open http://localhost:3001.
+API documentation: http://127.0.0.1:8020/docs.
+
+## Try a review
+
+Upload `evals/cases/division_by_zero.diff`, or choose public GitHub PR import and paste a real PR URL.
+
+In Gemini mode, the division-by-zero example can produce a finding at `calculator.py:2`. Mock mode performs no AI analysis and returns no findings.
+
+Use Review history to reopen completed reviews without another model request.
+
+## Checks and evaluation
+
+From the repository root:
+
+```bash
+./.venv/bin/python -m pytest -q
+./.venv/bin/python evals/evaluate.py --mode mock
+```
+
+Optional live evaluation makes Gemini requests:
+
+```bash
+./.venv/bin/python evals/evaluate.py --mode gemini
+```
+
+The three development cases cover a division-by-zero regression, a clean change, and an instruction embedded in a comment.
+
+Schema, citation, and expected-location checks do not establish semantic correctness. Findings still require developer review. This small suite does not establish performance on unseen repositories.
+
+## Limits and scope
+
+- Upload limit: 1 MB. Gemini review and PR import limit: 40 KB.
+- Public GitHub PRs only; GitHub access limits can affect imports.
+- Findings cite added lines and quote their exact text.
+- No findings does not guarantee defect-free code.
+- Completed results persist in PostgreSQL; queue state depends on Redis.
+- This is a local portfolio application without user authentication, ownership isolation, or per-user quotas.
+- The PostgreSQL image includes pgvector; embedding retrieval is not implemented.
+- GitHub CI checks tests and builds; it does not deploy the application.
+- Diff content is sent to Gemini when Gemini mode is enabled.
