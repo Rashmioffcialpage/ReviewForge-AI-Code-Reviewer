@@ -233,3 +233,20 @@ docker compose -p reviewforge-demo -f compose.yaml down
 ```
 
 The database password in Compose is for local demonstration only.
+
+## Docker integration smoke test
+
+With the Compose demo running, execute:
+
+    python3 scripts/smoke_stack.py
+
+The test checks anonymous access rejection, foreign-origin rejection,
+login, diff upload, background mock processing, saved history, rendered
+review details, and logout session revocation.
+
+It creates a temporary account and removes its account, review, and
+upload records afterward. It requires mock mode and makes no Gemini
+requests.
+
+The Docker integration smoke test GitHub Actions workflow builds and
+starts the stack, runs these checks, and stops the CI containers.

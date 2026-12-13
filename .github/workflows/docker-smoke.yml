@@ -1,0 +1,42 @@
+name: Docker integration smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Compose configuration
+        run: docker compose -p reviewforge-demo -f compose.yaml config --quiet
+
+      - name: Build and start stack
+        run: docker compose -p reviewforge-demo -f compose.yaml up --build -d
+
+      - name: Test authenticated mock review workflow
+        run: python scripts/smoke_stack.py
+
+      - name: Show service status
+        if: always()
+        run: docker compose -p reviewforge-demo -f compose.yaml ps -a
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -p reviewforge-demo -f compose.yaml logs --no-color --tail=100
+
+      - name: Stop CI stack
+        if: always()
+        run: docker compose -p reviewforge-demo -f compose.yaml down
