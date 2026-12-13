@@ -1,5 +1,8 @@
 "use client";
 
+import SignOutButton from "./components/SignOutButton";
+
+
 import FeedbackButtons from "./components/FeedbackButtons";
 
 import { useState } from "react";
@@ -192,6 +195,7 @@ export default function Home() {
       <header className="topbar">
         <a className="brand" href="/">ReviewForge<span> / code intelligence</span></a>
         <a className="tag" href="/history">Review history →</a>
+        <SignOutButton />
       </header>
 
       <section className="intro">

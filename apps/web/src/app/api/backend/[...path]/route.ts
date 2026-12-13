@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+
 type Context = { params: Promise<{ path: string[] }> };
 
 async function proxy(request: Request, context: Context) {
@@ -6,6 +8,7 @@ async function proxy(request: Request, context: Context) {
   const streaming = request.method === "GET" &&
     /^reviews\/[0-9a-f-]{36}\/events$/.test(route);
   const allowed =
+    (request.method === "GET" && route === "auth/me") ||
     (request.method === "GET" && route === "history") ||
     (request.method === "POST" &&
       /^reviews\/[0-9a-f-]{36}\/feedback$/.test(route)) ||
@@ -17,8 +20,20 @@ async function proxy(request: Request, context: Context) {
     return Response.json({ detail: "Route not found." }, { status: 404 });
   }
 
+  if (request.method === "POST") {
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== new URL(request.url).origin) {
+      return Response.json(
+        { detail: "Invalid request origin." },
+        { status: 403 },
+      );
+    }
+  }
+
   try {
     const headers = new Headers();
+    const session = (await cookies()).get("reviewforge_session")?.value;
+    if (session) headers.set("Authorization", `Bearer ${session}`);
     const contentType = request.headers.get("content-type");
     if (contentType) headers.set("content-type", contentType);
 

@@ -41,9 +41,10 @@ def save_completed(job_id, upload_id, result):
             """
             INSERT INTO reviews (
                 job_id, upload_id, status, mode, model, result,
-                input_tokens, output_tokens
+                input_tokens, output_tokens, user_id
             )
-            VALUES (%s, %s, 'finished', %s, %s, %s, %s, %s)
+            VALUES (%s, %s, 'finished', %s, %s, %s, %s, %s,
+                    (SELECT user_id FROM review_requests WHERE job_id = %s))
             ON CONFLICT (job_id) DO NOTHING
             """,
             (
@@ -54,6 +55,7 @@ def save_completed(job_id, upload_id, result):
                 Jsonb(result),
                 usage.get("input_tokens"),
                 usage.get("output_tokens"),
+                job_id,
             ),
         )
 

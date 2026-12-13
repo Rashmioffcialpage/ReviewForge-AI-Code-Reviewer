@@ -1,3 +1,5 @@
+import SignOutButton from "../../components/SignOutButton";
+import { cookies } from "next/headers";
 import Link from "next/link";
 
 type Review = {
@@ -23,6 +25,7 @@ export default async function SavedReviewPage({
   params: Promise<{ jobId: string }>;
 }) {
   const { jobId } = await params;
+  const session = (await cookies()).get("reviewforge_session")?.value;
   let result: Review | null = null;
   let error = "";
 
@@ -35,6 +38,7 @@ export default async function SavedReviewPage({
       `${process.env.BACKEND_URL || "http://127.0.0.1:8020"}/reviews/${jobId}`,
       {
         cache: "no-store",
+        headers: session ? { Authorization: `Bearer ${session}` } : {},
         signal: AbortSignal.timeout(15000),
       },
     );
@@ -57,6 +61,7 @@ export default async function SavedReviewPage({
       <header className="topbar">
         <Link className="brand" href="/">ReviewForge</Link>
         <Link href="/history">← Review history</Link>
+        <SignOutButton />
       </header>
 
       <section className="intro">

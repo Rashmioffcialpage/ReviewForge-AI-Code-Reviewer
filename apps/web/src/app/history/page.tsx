@@ -1,5 +1,8 @@
 "use client";
 
+import SignOutButton from "../components/SignOutButton";
+
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -98,6 +101,7 @@ export default function HistoryPage() {
       <header className="topbar">
         <Link className="brand" href="/">ReviewForge</Link>
         <Link href="/">New review →</Link>
+        <SignOutButton />
       </header>
 
       <section className="intro">

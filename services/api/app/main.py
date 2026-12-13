@@ -1,3 +1,7 @@
+from fastapi import Depends
+from services.api.app.auth import current_user
+from services.api.app import access
+
 from pathlib import Path
 from uuid import uuid4
 
@@ -35,7 +39,7 @@ def health():
 
 
 @app.post("/uploads", response_model=UploadResponse, status_code=201)
-async def upload_diff(file: UploadFile = File(...)):
+async def upload_diff(file: UploadFile = File(...), user: dict = Depends(current_user)):
     try:
         filename = Path(file.filename or "upload").name
         extension = Path(filename).suffix.lower()
@@ -87,6 +91,7 @@ async def upload_diff(file: UploadFile = File(...)):
         # Use a generated filename rather than a user-controlled path.
         destination = UPLOADS / f"{upload_id}.diff"
         destination.write_bytes(contents)
+        access.register_upload(upload_id, user["id"])
 
         return UploadResponse(
             upload_id=upload_id,
@@ -99,7 +104,7 @@ async def upload_diff(file: UploadFile = File(...)):
 
 
 @app.get("/uploads/{upload_id}/changes")
-def upload_changes(upload_id: str):
+def upload_changes(upload_id: str, user: dict = Depends(current_user)):
     from services.api.app.diff_parser import parse_diff
 
     if (
@@ -108,6 +113,7 @@ def upload_changes(upload_id: str):
     ):
         raise HTTPException(status_code=422, detail="Invalid upload ID.")
 
+    access.require_upload(upload_id, user["id"])
     path = UPLOADS / f"{upload_id}.diff"
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Upload not found.")
@@ -125,13 +131,14 @@ class ReviewRequest(BaseModel):
 
 
 @app.post("/reviews", status_code=202)
-def create_review(body: ReviewRequest):
+def create_review(body: ReviewRequest, user: dict = Depends(current_user)):
     from services.api.app.llm import configured_mode
     mode = configured_mode()
     from redis.exceptions import RedisError
     from services.api.app.diff_parser import parse_diff
     from services.api.app.job_queue import review_queue
 
+    access.require_upload(body.upload_id, user["id"])
     path = UPLOADS / f"{body.upload_id}.diff"
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Upload not found.")
@@ -142,12 +149,16 @@ def create_review(body: ReviewRequest):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
 
+    job_id = str(uuid4())
+    access.register_request(job_id, body.upload_id, user["id"], mode)
+
     try:
         job = review_queue().enqueue(
             "services.worker.tasks.review_diff",
             text,
             mode=mode,
             upload_id=body.upload_id,
+            job_id=job_id,
             job_timeout=120,
             result_ttl=3600,
             failure_ttl=3600,
@@ -162,7 +173,7 @@ def create_review(body: ReviewRequest):
 
 
 @app.get("/reviews/{job_id}")
-def get_review(job_id: str):
+def get_review(job_id: str, user: dict = Depends(current_user)):
     from uuid import UUID
     import psycopg
     from services.api.app import review_store
@@ -171,6 +182,8 @@ def get_review(job_id: str):
         normalized_id = str(UUID(job_id))
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid job ID.")
+
+    access.require_review(normalized_id, user["id"])
 
     try:
         saved = review_store.get_completed(normalized_id)
@@ -226,12 +239,12 @@ from fastapi.responses import StreamingResponse
 
 
 @app.get("/reviews/{job_id}/events")
-async def review_events(job_id: str, request: Request):
+async def review_events(job_id: str, request: Request, user: dict = Depends(current_user)):
     import asyncio
     import json
 
     # Return normal HTTP errors before starting the event stream.
-    initial = await asyncio.to_thread(get_review, job_id)
+    initial = await asyncio.to_thread(get_review, job_id, user)
 
     def event(name, data):
         return f"event: {name}\ndata: {json.dumps(data)}\n\n"
@@ -244,7 +257,7 @@ async def review_events(job_id: str, request: Request):
 
             if attempt:
                 try:
-                    current = await asyncio.to_thread(get_review, job_id)
+                    current = await asyncio.to_thread(get_review, job_id, user)
                 except HTTPException as error:
                     yield event("review_error", {"message": str(error.detail)})
                     return
@@ -284,12 +297,12 @@ from fastapi import Query
 
 
 @app.get("/history")
-def review_history(limit: int = Query(default=20, ge=1, le=50)):
+def review_history(limit: int = Query(default=20, ge=1, le=50), user: dict = Depends(current_user)):
     import psycopg
     from services.api.app.review_store import list_completed
 
     try:
-        return {"reviews": list_completed(limit)}
+        return {"reviews": access.list_history(user["id"], limit)}
     except psycopg.Error:
         raise HTTPException(
             status_code=503,
@@ -302,3 +315,7 @@ app.include_router(feedback_router)
 
 from services.api.app.github_import import router as github_router
 app.include_router(github_router)
+
+
+from services.api.app.auth import router as auth_router
+app.include_router(auth_router)

@@ -1,3 +1,7 @@
+from fastapi import Depends
+from services.api.app.auth import current_user
+from services.api.app import access
+
 from uuid import UUID
 
 import psycopg
@@ -18,7 +22,8 @@ class FeedbackRequest(BaseModel):
 
 
 @router.post("/reviews/{job_id}/feedback")
-def submit_feedback(job_id: UUID, body: FeedbackRequest):
+def submit_feedback(job_id: UUID, body: FeedbackRequest, user: dict = Depends(current_user)):
+    access.require_review(str(job_id), user["id"])
     try:
         save_feedback(
             str(job_id),

@@ -7,7 +7,7 @@ client = TestClient(main.app)
 
 def test_finished_review_stream(monkeypatch):
     result = {"mode": "mock", "review": {"summary": "Mock.", "findings": []}}
-    monkeypatch.setattr(main, "get_review", lambda job_id: {
+    monkeypatch.setattr(main, "get_review", lambda job_id, user: {
         "job_id": job_id,
         "status": "finished",
         "result": result,
@@ -22,7 +22,7 @@ def test_finished_review_stream(monkeypatch):
 
 
 def test_failed_review_stream(monkeypatch):
-    monkeypatch.setattr(main, "get_review", lambda job_id: {
+    monkeypatch.setattr(main, "get_review", lambda job_id, user: {
         "job_id": job_id,
         "status": "failed",
         "error": "Review failed. Check worker logs.",

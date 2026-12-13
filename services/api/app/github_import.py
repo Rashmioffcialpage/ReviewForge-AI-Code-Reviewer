@@ -1,3 +1,7 @@
+from fastapi import Depends
+from services.api.app.auth import current_user
+from services.api.app import access
+
 import re
 from uuid import uuid4
 
@@ -82,7 +86,7 @@ def fetch_diff(owner: str, repo: str, number: str) -> bytes:
 
 
 @router.post("/imports/github", status_code=201)
-def import_github_pr(body: GitHubImportRequest):
+def import_github_pr(body: GitHubImportRequest, user: dict = Depends(current_user)):
     from services.api.app import main
 
     try:
@@ -105,6 +109,7 @@ def import_github_pr(body: GitHubImportRequest):
     upload_id = uuid4().hex
     main.UPLOADS.mkdir(parents=True, exist_ok=True)
     (main.UPLOADS / f"{upload_id}.diff").write_bytes(contents)
+    access.register_upload(upload_id, user["id"])
 
     return {
         "upload_id": upload_id,
