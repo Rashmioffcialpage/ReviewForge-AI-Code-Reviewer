@@ -1,0 +1,102 @@
+x-python: &python
+  image: reviewforge-python:local
+  build:
+    context: .
+    dockerfile: Dockerfile.api
+  environment: &python-env
+    DATABASE_URL: postgresql://reviewforge:reviewforge_demo_only@postgres:5432/reviewforge
+    REDIS_URL: redis://redis:6379/0
+    REVIEW_MODE: mock
+    LLM_API_KEY: ""
+    LLM_MODEL: gemini-3.5-flash-lite
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: reviewforge
+      POSTGRES_PASSWORD: reviewforge_demo_only
+      POSTGRES_DB: reviewforge
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reviewforge -d reviewforge"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *python
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "scripts/init_database.py"]
+
+  api:
+    <<: *python
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploads-data:/app/storage
+    ports:
+      - "127.0.0.1:8021:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *python
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploads-data:/app/storage
+    command:
+      - rq
+      - worker
+      - reviews
+      - --url
+      - redis://redis:6379/0
+      - --serializer
+      - json
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      BACKEND_URL: http://api:8000
+      SESSION_COOKIE_SECURE: "false"
+      APP_ORIGIN: http://localhost:3002
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3002:3000"
+
+volumes:
+  postgres-data:
+  redis-data:
+  uploads-data:

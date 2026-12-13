@@ -22,7 +22,7 @@ async function proxy(request: Request, context: Context) {
 
   if (request.method === "POST") {
     const origin = request.headers.get("origin");
-    if (!origin || origin !== new URL(request.url).origin) {
+    if (!origin || origin !== (process.env.APP_ORIGIN || new URL(request.url).origin)) {
       return Response.json(
         { detail: "Invalid request origin." },
         { status: 403 },

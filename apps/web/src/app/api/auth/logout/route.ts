@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  if (!origin || origin !== (process.env.APP_ORIGIN || new URL(request.url).origin)) {
     return NextResponse.json(
       { detail: "Invalid request origin." },
       { status: 403 },

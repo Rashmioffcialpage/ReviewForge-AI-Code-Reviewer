@@ -186,3 +186,50 @@ from the repository root:
 The ownership check uses temporary users and rolls back its database changes.
 The quota check exercises concurrent reservations and removes its temporary
 test records afterward. Neither check calls Gemini.
+
+## Docker Compose demo
+
+Requires Docker with Compose. From the repository root:
+
+```bash
+docker compose -p reviewforge-demo -f compose.yaml up --build -d
+
+docker compose -p reviewforge-demo -f compose.yaml exec api   python scripts/create_user.py
+```
+
+Open http://localhost:3002/login and sign in with the account you created.
+
+Compose runs the Next.js frontend, FastAPI API, RQ worker, PostgreSQL,
+and Redis. A one-time initialization service applies the schema and SQL
+migrations before the API and worker start.
+
+This demo uses mock mode: no Gemini requests are made. Upload
+`evals/cases/division_by_zero.diff` to test background processing and saved
+history. A mock review returns no findings and explicitly states that no
+AI analysis was performed.
+
+The demo has a separate database from the manual local setup. Accounts
+and reviews from that setup are not copied. Named volumes retain database
+data, Redis data, and uploads across container recreation.
+
+`APP_ORIGIN=http://localhost:3002` configures the browser origin accepted
+by login, logout, and proxied POST requests. Use localhost consistently.
+The API is available at http://127.0.0.1:8021/docs; PostgreSQL and Redis
+have no published host ports in this Compose setup.
+
+Inspect services and logs:
+
+```bash
+docker compose -p reviewforge-demo -f compose.yaml ps -a
+docker compose -p reviewforge-demo -f compose.yaml logs --tail=50 api worker web
+```
+
+The initialization service exiting with code 0 is expected.
+
+Stop the demo while retaining its volumes:
+
+```bash
+docker compose -p reviewforge-demo -f compose.yaml down
+```
+
+The database password in Compose is for local demonstration only.
