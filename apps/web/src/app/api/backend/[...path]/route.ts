@@ -8,7 +8,7 @@ async function proxy(request: Request, context: Context) {
   const streaming = request.method === "GET" &&
     /^reviews\/[0-9a-f-]{36}\/events$/.test(route);
   const allowed =
-    (request.method === "GET" && route === "auth/me") ||
+    (request.method === "GET" && ["auth/me", "usage"].includes(route)) ||
     (request.method === "GET" && route === "history") ||
     (request.method === "POST" &&
       /^reviews\/[0-9a-f-]{36}\/feedback$/.test(route)) ||

@@ -319,3 +319,7 @@ app.include_router(github_router)
 
 from services.api.app.auth import router as auth_router
 app.include_router(auth_router)
+
+
+from services.api.app.usage import router as usage_router
+app.include_router(usage_router)
