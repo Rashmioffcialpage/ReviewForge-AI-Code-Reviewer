@@ -12,9 +12,12 @@ Review uploaded diffs or public GitHub pull requests, inspect findings with vali
 - Strict review schema and exact added-line citation checks.
 - Server-sent events for job progress and completed results.
 - PostgreSQL review history and finding feedback.
+- Password login, HTTP-only session cookies, and server-side logout.
+- Ownership checks for uploads, reviews, progress streams, and feedback.
+- Per-user daily submission quotas and a usage dashboard.
 - Token usage and request latency reporting.
 - One SDK retry for eligible temporary provider failures.
-- GitHub Actions for Python tests, mock evaluation, and frontend builds.
+- GitHub Actions for Python tests, mock evaluation, frontend builds, and PostgreSQL ownership/concurrent-quota checks.
 
 ## Architecture
 
@@ -49,6 +52,24 @@ docker compose -f compose.database.yaml exec -T postgres \
   psql -v ON_ERROR_STOP=1 -U reviewforge -d reviewforge \
   < services/api/schema.sql
 ```
+
+Apply the account and ownership migration:
+
+```bash
+docker compose -f compose.database.yaml exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U reviewforge -d reviewforge \
+  < services/api/migrations/002_user_accounts.sql
+```
+
+Create a local account from the repository root:
+
+```bash
+./.venv/bin/python scripts/create_user.py
+```
+
+Enter an email and a password containing 12–128 characters.
+Passwords are stored as salted PBKDF2-SHA256 hashes.
+Account creation is currently a local CLI operation; there is no public signup or password-reset flow.
 
 Start Redis once:
 
@@ -90,12 +111,13 @@ npm run build
 npm run start -- --port 3001
 ```
 
-Open http://localhost:3001.
+Open http://localhost:3001/login and sign in with your local account.
+Use http://localhost:3001/usage to view quotas and recorded token totals.
 API documentation: http://127.0.0.1:8020/docs.
 
 ## Try a review
 
-Upload `evals/cases/division_by_zero.diff`, or choose public GitHub PR import and paste a real PR URL.
+After signing in, upload `evals/cases/division_by_zero.diff`, or choose public GitHub PR import and paste a real PR URL.
 
 In Gemini mode, the division-by-zero example can produce a finding at `calculator.py:2`. Mock mode performs no AI analysis and returns no findings.
 
@@ -127,7 +149,12 @@ Schema, citation, and expected-location checks do not establish semantic correct
 - Findings cite added lines and quote their exact text.
 - No findings does not guarantee defect-free code.
 - Completed results persist in PostgreSQL; queue state depends on Redis.
-- This is a local portfolio application without user authentication, ownership isolation, or per-user quotas.
+- This is a local portfolio application with session authentication and per-user ownership checks.
+- Daily submission limits: 10 Gemini and 50 mock reviews per user, resetting at midnight UTC.
+- Reserved submissions count toward quotas even if queueing or processing fails.
+- Token totals cover persisted completed reviews; failed attempts and unreported retry usage are excluded.
+- Submission limits are not dollar spending caps.
+- For HTTPS deployment, configure `SESSION_COOKIE_SECURE=true` in the frontend environment.
 - The PostgreSQL image includes pgvector; embedding retrieval is not implemented.
 - GitHub CI checks tests and builds; it does not deploy the application.
 - Diff content is sent to Gemini when Gemini mode is enabled.
@@ -145,3 +172,17 @@ Schema, citation, and expected-location checks do not establish semantic correct
 ### Saved review details
 
 ![Saved review details](docs/images/history.png)
+
+## PostgreSQL integration checks
+
+With PostgreSQL running and the schema and migrations applied, run these
+from the repository root:
+
+```bash
+./.venv/bin/python scripts/check_ownership.py
+./.venv/bin/python scripts/check_quota.py
+```
+
+The ownership check uses temporary users and rolls back its database changes.
+The quota check exercises concurrent reservations and removes its temporary
+test records afterward. Neither check calls Gemini.
