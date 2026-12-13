@@ -50,3 +50,55 @@ jobs:
         run: npm ci
       - name: Build frontend
         run: npm run build
+
+  database-checks:
+    name: PostgreSQL ownership and quotas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REVIEW_MODE: mock
+      LLM_API_KEY: ""
+      DATABASE_URL: postgresql://reviewforge:reviewforge_ci_only@127.0.0.1:5432/reviewforge
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: reviewforge
+          POSTGRES_PASSWORD: reviewforge_ci_only
+          POSTGRES_DB: reviewforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reviewforge -d reviewforge"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Apply schema and migrations
+        run: |
+          python - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import psycopg
+
+          files = [Path("services/api/schema.sql")]
+          files += sorted(Path("services/api/migrations").glob("*.sql"))
+
+          with psycopg.connect(
+              os.environ["DATABASE_URL"], autocommit=True
+          ) as conn:
+              for path in files:
+                  conn.execute(path.read_text())
+                  print("Applied:", path)
+          PYTHON
+      - name: Verify private review ownership
+        run: python scripts/check_ownership.py
+      - name: Verify concurrent daily quota enforcement
+        run: python scripts/check_quota.py
